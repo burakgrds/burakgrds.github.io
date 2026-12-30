@@ -1,0 +1,26 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "N839V44AUB.com.burakgol.settino"
+        ],
+        "components": [
+          {
+            "/": "/settino-program"
+          }
+        ]
+      },
+      {
+        "appIDs": [
+          "N839V44AUB.com.burakgol.settino.dev"
+        ],
+        "components": [
+          {
+            "/": "/settino-program-dev"
+          }
+        ]
+      }
+    ]
+  }
+}
