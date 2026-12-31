@@ -4,7 +4,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Q7MgHjTYe23Yi+dbUExTPZoQ2Cm9WkiBfPG+lyuVhSY='; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Sk0CsC2bd+DxO537OnoQ3JRu6DBhhcVH2xHSy7GtUxI='; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
@@ -57,8 +57,10 @@ footer{position:sticky;bottom:0;background:var(--bg);display:grid;gap:8px;text-a
 footer.inline{position:static}
 footer p{padding-bottom:14px}
 .button{display:flex;align-items:center;justify-content:center;min-height:58px;padding:8px 20px;border-radius:29px;
-  background:var(--surface);color:inherit;font-size:1.06rem;font-weight:700;text-decoration:none}
-.primary{background:var(--action);color:#fff}
+  background:var(--action);color:#fff;font-size:1.06rem;font-weight:700;text-decoration:none}
+/* Settino yoksa Safari hata gösterir, bu yüzden düğme gibi öne çıkmaz. */
+.link{justify-self:center;display:flex;align-items:center;min-height:44px;padding:0 12px;color:var(--muted);
+  font-size:.88rem;text-underline-offset:.2em}
 :focus-visible{outline:3px solid var(--action);outline-offset:3px}
 .large .hero svg{display:none}
 .large .hero{padding-right:20px}
@@ -76,8 +78,8 @@ footer p{padding-bottom:14px}
 </main>
 <footer>
 <p id="again" class="muted"></p>
-<a id="open" class="button primary"></a>
 <a id="download" class="button"></a>
+<a id="open" class="link"></a>
 </footer>
 <noscript><style>body[hidden]{display:flex!important}</style>
 <p style="padding:20px">Programı görmek için JavaScript’i aç. Turn on JavaScript to see the program.</p></noscript>
@@ -298,7 +300,7 @@ const TEXTS = {
     exercises: (count) => `${count} hareket`,
     unknown: "Bilinmeyen hareket",
     again: "Yeni kurduysan bu bağlantıya yeniden dokun.",
-    open: "Settino’da aç",
+    open: "Settino yüklüyse aç",
     download: "App Store’dan indir",
     damaged: ["Bağlantı eksik gelmiş", "Programın tamamı bağlantının içinde. Arkadaşından yeniden göndermesini iste."],
     unreadable: ["Program burada gösterilemiyor", "Settino’nun son sürümünde açmayı dene."],
@@ -312,7 +314,7 @@ const TEXTS = {
     exercises: (count) => `${count} ${count === 1 ? "exercise" : "exercises"}`,
     unknown: "Unknown exercise",
     again: "Just installed it? Tap this link again.",
-    open: "Open in Settino",
+    open: "Open if you have Settino",
     download: "Download on the App Store",
     damaged: ["The link is incomplete", "The whole program is inside the link. Ask your friend to send it again."],
     unreadable: ["This program can’t be shown here", "Try opening it in the latest version of Settino."],
@@ -386,7 +388,7 @@ function show(title, detail, cards, link) {
   byID("detail").textContent = detail;
   byID("days").replaceChildren(...cards);
   byID("open").hidden = !link;
-  byID("again").hidden = !link;
+  byID("again").hidden = !link || !DATA.storeURL;
   if (link) byID("open").href = link;
   document.body.hidden = false;
   layout();
