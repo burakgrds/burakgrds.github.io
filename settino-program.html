@@ -4,7 +4,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Sk0CsC2bd+DxO537OnoQ3JRu6DBhhcVH2xHSy7GtUxI='; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GUC1jdxerejqVLvrQLttCTNnrw9cDBrgNp7cR+/TAUQ='; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
@@ -31,8 +31,10 @@ h1,h2,p,ul{margin:0;padding:0}
 .muted{color:var(--muted);font-size:.88rem;font-variant-numeric:tabular-nums}
 .hero{background:var(--hero);color:#fff;border-radius:32px;min-height:148px;padding:24px 14px 0 20px;
   display:flex;gap:4px;overflow:hidden}
-.hero div{flex:1;min-width:0;padding-bottom:20px}
+.hero div{flex:1;min-width:0;padding-bottom:20px;container-type:inline-size}
 .hero h1{font-size:1.45rem;font-weight:800;line-height:1.15;text-wrap:balance}
+/* Hata başlığındaki uzun sözcük ("gösterilemiyor") dar sütunda ortasından bölünmesin. Program adı küçülmez. */
+.notice .hero h1{font-size:min(1.45rem,12.5cqi)}
 .hero p{color:var(--hero-muted);font-size:.88rem;line-height:1.35;margin-top:6px}
 .hero svg{flex:none;align-self:end;width:112px;height:auto;margin-bottom:4px}
 #days{display:grid;gap:8px}
@@ -65,6 +67,7 @@ footer p{padding-bottom:14px}
 .large .hero svg{display:none}
 .large .hero{padding-right:20px}
 .large .hero h1{font-size:1.15rem}
+.large.notice .hero h1{font-size:min(1.15rem,12.5cqi)}
 .large summary,.large .card li{flex-direction:column;align-items:flex-start;gap:2px}
 </style>
 </head>
@@ -113,7 +116,9 @@ async function readProgram(fragment) {
   const dot = fragment.indexOf(".");
   const version = fragment.slice(0, dot);
   require_(dot > 0 && /^[1-9][0-9]*$/.test(version));
-  require_(version === "1", "unreadable");
+  require_(version === "1" || version === "2", "unreadable");
+  // 2. sürümde süperset (g) ve ısınma sayısı (u) da vardır, 1. sürümde yok sayılır.
+  const carriesExtras = version === "2";
   const text = fragment.slice(dot + 1);
   require_(fragment.length <= MAXIMUM_LENGTH && /^[A-Za-z0-9_-]+$/.test(text) && text.length % 4 !== 1);
 
@@ -129,7 +134,10 @@ async function readProgram(fragment) {
   } catch {
     throw new LinkError("damaged");
   }
-  return program(payload);
+  const result = program(payload, carriesExtras);
+  // 2. sürüm yalnızca süperseti veya ısınması olan programdır.
+  require_(!carriesExtras || payload.d.some((item) => item.e.some((e) => e.g != null || e.u > 0)));
+  return result;
 }
 
 /** Açılan veri sınırı aşınca durur: küçük bir bağlantı belleği dolduramaz. */
@@ -175,9 +183,9 @@ function crc32(bytes) {
 
 // Veri
 
-function program(value) {
+function program(value, carriesExtras) {
   require_(isObject(value) && Array.isArray(value.d) && value.d.length >= 1 && value.d.length <= 14);
-  const days = value.d.map(day);
+  const days = value.d.map((item) => day(item, carriesExtras));
   require_(new Set(days.map((item) => item.id)).size === days.length);
   return {
     id: identifier(value.i), name: name(value.n), libraryID: optionalIdentifier(value.l),
@@ -185,24 +193,43 @@ function program(value) {
   };
 }
 
-function day(value) {
+function day(value, carriesExtras) {
   require_(isObject(value) && Array.isArray(value.e) && value.e.length >= 1 && value.e.length <= 30);
   // Uygulama da günde yinelenen hareketin yalnızca ilkini alır.
   const seen = new Set();
-  const exercises = value.e.map(exercise).filter((item) => {
+  const all = value.e.map((item) => exercise(item, carriesExtras));
+  require_(isPaired(all));
+  const exercises = all.filter((item) => {
     const key = JSON.stringify([item.libraryID, item.name?.normalize(), item.muscle, item.loadType]);
     return !seen.has(key) && seen.add(key);
   });
   return { id: identifier(value.i), name: name(value.n), libraryID: optionalIdentifier(value.l), exercises };
 }
 
+/** Süperset art arda iki harekettir, set sayıları aynıdır. */
+function isPaired(exercises) {
+  const groups = new Map();
+  exercises.forEach((item, index) => {
+    if (item.supersetGroup) groups.set(item.supersetGroup, [...(groups.get(item.supersetGroup) ?? []), index]);
+  });
+  return [...groups.values()].every(([first, second, third]) =>
+    third === undefined && second === first + 1 && exercises[first].sets === exercises[second].sets);
+}
+
 /** Hazır harekette yalnızca kimlik, arkadaşın kendi hareketinde ad, kas ve ağırlık türü vardır. */
-function exercise(value) {
+function exercise(value, carriesExtras) {
   require_(isObject(value));
   const minReps = integer(value.a, 1000);
   const maxReps = integer(value.b, 1000);
   const target = { sets: integer(value.s, 100), minReps, maxReps };
   require_(minReps <= maxReps);
+  if (carriesExtras && value.g != null) {
+    target.supersetGroup = integer(value.g, 30);
+  }
+  if (carriesExtras && value.u != null) {
+    require_(Number.isInteger(value.u) && value.u >= 0 && value.u <= 5);
+    target.warmupSets = value.u;
+  }
   const own = [value.n, value.m, value.t];
   if (value.l != null) {
     require_(own.every((item) => item == null));
@@ -390,6 +417,8 @@ function show(title, detail, cards, link) {
   byID("open").hidden = !link;
   byID("again").hidden = !link || !DATA.storeURL;
   if (link) byID("open").href = link;
+  // Gün kartı yoksa ekrandaki bir hata mesajıdır.
+  document.body.classList.toggle("notice", cards.length === 0);
   document.body.hidden = false;
   layout();
 }
